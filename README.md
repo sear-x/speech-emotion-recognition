@@ -1,31 +1,42 @@
-# Speech emotion recognition
+# Speech Emotion Recognition
 
-A college project: classifying the emotion in short spoken sentences from the [RAVDESS](https://www.kaggle.com/datasets/uwrfkaggler/ravdess-emotional-speech-audio) dataset with a 1-D convolutional network over hand-made audio features.
+Multi-class speech emotion classification on the [RAVDESS](https://www.kaggle.com/datasets/uwrfkaggler/ravdess-emotional-speech-audio) dataset using time-averaged Librosa acoustic features and a 4-block 1-D convolutional neural network in Keras/TensorFlow.
 
-<img src="docs/confusion-matrix.png" width="520" alt="Confusion matrix over seven emotions: neutral is recognised best, happy worst">
+<img src="docs/confusion-matrix.png" width="520" alt="Confusion matrix across seven emotion classes showing highest recall on neutral and lowest on happy">
 
-## Result
+## Results and Evaluation Caveat
 
-| | |
+| Metric / Dataset | Value |
 |---|---|
-| Accuracy | **58 %** over 7 classes (chance is about 14 %) |
-| Data | 1,440 RAVDESS speech clips from 24 actors |
-| Classes | angry, disgust, fear, happy, neutral (calm is counted as neutral), sad, surprise |
+| Overall Test Accuracy | **58.1%** across 7 classes (`1,080` test examples; random baseline ~14.3%) |
+| Source Recordings | 1,440 RAVDESS speech clips from 24 actors |
+| Classes | `angry`, `disgust`, `fear`, `happy`, `neutral` (`calm` merged into `neutral`), `sad`, `surprise` |
 
-Neutral is recognised best and happy worst: happy clips are spread across almost every other class, and many sad clips are predicted as neutral.
+### Per-Class Test Metrics
 
-**How to read the 58 %:** each clip was turned into three training examples (the original, a noisy copy and a pitch-shifted copy) *before* the random 75 / 25 split, so copies of the same recording can sit on both sides. That makes the score optimistic. A fair test would hold out whole actors.
+| Emotion | Precision | Recall | F1 | Support |
+|---|---|---|---|---|
+| `neutral` | 0.64 | 0.93 | 0.76 | 212 |
+| `surprise` | 0.60 | 0.70 | 0.65 | 131 |
+| `angry` | 0.59 | 0.60 | 0.59 | 141 |
+| `disgust` | 0.53 | 0.65 | 0.58 | 145 |
+| `fear` | 0.54 | 0.53 | 0.54 | 161 |
+| `sad` | 0.47 | 0.34 | 0.39 | 142 |
+| `happy` | 0.66 | 0.17 | 0.27 | 148 |
 
-## How it works
+**Data-Leakage Caveat:** Audio augmentation (producing 3 samples per clip: original, Gaussian noise, and time-stretch + pitch-shift, totalling 4,320 rows) runs *before* the random `train_test_split` (75% train / 25% test). Variants of the same utterance can therefore appear in both splits, making 58.1% an optimistic estimate. Rigorous evaluation requires speaker-disjoint splitting before augmentation.
 
-1. **Features** (Librosa), averaged over each clip: zero-crossing rate, chroma, MFCCs, RMS energy and mel spectrogram.
-2. **Augmentation:** added noise, and a time-stretch plus pitch shift.
-3. **Model** (Keras): stacked 1-D convolutions with batch normalisation, max pooling and dropout, then dense layers and a softmax over the classes.
+## Feature Extraction and Model Architecture
 
-## Run it
+1. **Windowing:** Each clip is loaded with `duration=2.5` seconds and `offset=0.6` seconds to skip leading silence.
+2. **Acoustic Feature Vector (`extract_features`):** Horizontal concatenation of clip-averaged zero-crossing rate (ZCR), Chroma STFT, MFCCs, RMS energy, and Mel spectrogram.
+3. **1-D CNN Classifier:** Four `Conv1D` + `MaxPooling1D` stages (`256 -> 128 -> 64 -> 32` filters, kernel size `5`, `relu`, `Dropout(0.2)` after stage 3), followed by `Flatten`, `Dense(16, relu)`, `Dropout(0.3)`, and `Dense(7, softmax)`.
+4. **Training:** Adam optimizer, categorical cross-entropy loss, batch size `64`, `50` epochs, with `ReduceLROnPlateau(monitor='loss', factor=0.4, patience=4)`.
 
-Open `Speech Emotion Recognition.ipynb`. It was run on Kaggle with the RAVDESS dataset attached; elsewhere, download the dataset and change the `RAV` path in the first data cell.
+## Run Locally
 
 ```bash
-pip install librosa tensorflow scikit-learn seaborn pandas matplotlib
+pip install librosa tensorflow scikit-learn seaborn pandas matplotlib numpy
 ```
+
+Open `Speech Emotion Recognition.ipynb`. It was executed in a Kaggle notebook with the RAVDESS dataset attached; to run locally, download RAVDESS and update the `RAV` directory path in Cell 6.
